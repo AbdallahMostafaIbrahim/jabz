@@ -1,0 +1,23 @@
+# Example rule: graduated response to a process that keeps growing.
+#
+# Shipped with dry_run = true: jabzd reports and audits what it *would* do
+# (`jabz rules show "memory hog"`, the GUI's Activity screen) without touching
+# anything. Backtest it first (`jabz rules backtest "memory hog" --range 24h`),
+# then set dry_run = false.
+
+[[rule]]
+name = "memory hog"
+description = "A non-system process above 4 GiB for 30 s: lower its priority, pause it, then ask it to exit."
+enabled = true
+dry_run = true
+match = { user = "*", cgroup = "/user.slice/*", exclude_protected = true }
+when = { metric = "rss", op = ">", value = "4GiB", for = "30s" }
+cooldown = "10m"
+actions = [
+  { after = "0s",  do = "notify", message = "{name} (PID {pid}) is using a lot of memory: {reason}" },
+  { after = "0s",  do = "renice", nice = 10 },
+  { after = "60s", do = "freeze", thaw_after = "2m" },
+  { after = "5m",  do = "signal", signal = "TERM", escalate_after = "10s" },
+]
+# If memory drops back below the threshold, the renice and freeze are undone.
+undo_when_clear = true

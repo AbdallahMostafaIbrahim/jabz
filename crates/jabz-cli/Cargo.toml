@@ -1,0 +1,24 @@
+[package]
+name = "jabz-cli"
+description = "Jabz command-line client"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "jabz"
+path = "src/main.rs"
+
+[dependencies]
+jabz-core.workspace = true
+jabz-client.workspace = true
+anyhow.workspace = true
+clap.workspace = true
+libc.workspace = true
+regex.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

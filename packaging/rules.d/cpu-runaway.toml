@@ -1,0 +1,16 @@
+# Example rule: a process pinning a core for a minute gets a lower CPU and
+# I/O priority, and gets it back once it calms down.
+
+[[rule]]
+name = "cpu runaway"
+description = "Above 95% of a core for 60 s: renice to 15 and idle I/O until it settles."
+enabled = true
+dry_run = true
+match = { cgroup = "/user.slice/*" }
+when = { metric = "cpu_pct", op = ">", value = "95%", for = "60s", clear_for = "30s" }
+cooldown = "5m"
+actions = [
+  { after = "0s", do = "renice", nice = 15 },
+  { after = "0s", do = "ionice", class = "idle" },
+]
+undo_when_clear = true

@@ -1,0 +1,14 @@
+# Example rule: alert only. A steadily growing number of open file
+# descriptors usually means a leak; nothing is changed, the user is told.
+
+[[rule]]
+name = "fd leak"
+description = "More than 5000 open file descriptors for 2 minutes."
+enabled = true
+dry_run = false
+when = { metric = "fds", op = ">", value = 5000, for = "2m" }
+cooldown = "1h"
+actions = [
+  { after = "0s", do = "notify", message = "{name} (PID {pid}) has {reason}; possible file-descriptor leak" },
+]
+undo_when_clear = false

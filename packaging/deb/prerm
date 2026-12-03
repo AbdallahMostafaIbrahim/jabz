@@ -1,0 +1,17 @@
+#!/bin/sh
+# prerm for the jabz package: stop the daemon before its files go away.
+set -e
+
+case "$1" in
+  remove|deconfigure)
+    if [ -d /run/systemd/system ]; then
+      systemctl stop jabzd.service >/dev/null 2>&1 || true
+      systemctl disable jabzd.service >/dev/null 2>&1 || true
+    fi
+    ;;
+  upgrade|failed-upgrade)
+    # postinst of the new version restarts the daemon.
+    ;;
+esac
+
+exit 0

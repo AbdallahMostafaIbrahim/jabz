@@ -1,0 +1,26 @@
+#!/bin/sh
+# postrm for the jabz package.
+#
+# remove: the unit file is gone, so tell systemd.
+# purge:  also delete the history/audit database and rules written by
+#         `jabz rules add` (dpkg removes the shipped conffiles itself). The
+#         jabz-admin group is kept, like other system groups, because group
+#         memberships are configuration the administrator made.
+set -e
+
+case "$1" in
+  remove)
+    if [ -d /run/systemd/system ]; then
+      systemctl daemon-reload >/dev/null 2>&1 || true
+    fi
+    ;;
+  purge)
+    if [ -d /run/systemd/system ]; then
+      systemctl daemon-reload >/dev/null 2>&1 || true
+    fi
+    rm -rf /var/lib/jabz
+    rm -rf /etc/jabz
+    ;;
+esac
+
+exit 0

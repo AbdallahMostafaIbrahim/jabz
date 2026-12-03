@@ -1,0 +1,21 @@
+# Per-user Jabz daemon (`jabzd --user`) for systemd --user.
+# Installed to /usr/lib/systemd/user/jabzd.service; enable with
+#   systemctl --user enable --now jabzd
+# Socket: $XDG_RUNTIME_DIR/jabz/jabzd.sock, database: ~/.local/state/jabz/jabz.db,
+# rules: ~/.config/jabz/rules.d.
+# It can only act on processes of the user it runs as.
+
+[Unit]
+Description=Jabz process manager daemon (user mode)
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/jabzd --user
+# Re-read ~/.config/jabz/rules.d.
+ExecReload=/bin/kill -HUP $MAINPID
+Restart=on-failure
+RestartSec=2s
+Environment=RUST_LOG=info
+
+[Install]
+WantedBy=default.target

@@ -1,0 +1,2 @@
+# unwrap() is warned in library/binary code (workspace lint) but fine in tests.
+allow-unwrap-in-tests = true

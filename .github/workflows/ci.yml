@@ -1,0 +1,120 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+env:
+  CARGO_TERM_COLOR: always
+  RUSTFLAGS: -D warnings
+
+jobs:
+  rust:
+    name: Rust (fmt, clippy, test)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: cargo fmt
+        run: cargo fmt --all --check
+
+      - name: cargo clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: cargo test
+        run: cargo test --workspace
+
+  # The robustness and fuzz tests run in the job above (cargo test). This job
+  # runs the heavy #[ignore]d stress tests at reduced size so they cannot rot;
+  # (defaults: 5000 processes, 30 s each).
+  stress:
+    name: Stress (reduced size)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Install stress-ng
+        run: sudo apt-get update && sudo apt-get install -y stress-ng
+
+      - name: Stress tests (1000 processes, 10 s each)
+        run: cargo test --release -p jabzd --test stress -- --include-ignored --nocapture --test-threads 1
+        env:
+          JABZ_STRESS_PROCS: "1000"
+          JABZ_STRESS_SECS: "10"
+
+      - name: Longer fuzz run
+        run: cargo test --release -p jabz-core --test robustness -p jabzd --test robustness
+        env:
+          JABZ_FUZZ_ITERS: "20000"
+
+  coverage:
+    name: Coverage (cargo-llvm-cov)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: llvm-tools-preview
+
+      - uses: Swatinem/rust-cache@v2
+
+      - uses: taiki-e/install-action@cargo-llvm-cov
+
+      - name: Line coverage of the workspace tests
+        run: cargo llvm-cov --workspace --summary-only | tee coverage.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: coverage
+          path: coverage.txt
+
+  gui:
+    name: GUI (typecheck, build, cargo check)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/gui/package-lock.json
+
+      - name: npm ci
+        run: npm ci
+        working-directory: apps/gui
+
+      - name: Typecheck
+        run: npm run typecheck
+        working-directory: apps/gui
+
+      - name: Build frontend
+        run: npm run build
+        working-directory: apps/gui
+
+      - name: Install Tauri system deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev pkg-config
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/gui/src-tauri
+
+      - name: cargo check (src-tauri)
+        run: cargo check --locked
+        working-directory: apps/gui/src-tauri

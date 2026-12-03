@@ -1,0 +1,46 @@
+#!/bin/sh
+# postinst for the jabz package (jabzd + jabz).
+set -e
+
+case "$1" in
+  configure)
+    # The jabz-admin group (members may act on every user's processes).
+    if command -v systemd-sysusers >/dev/null 2>&1; then
+      systemd-sysusers /usr/lib/sysusers.d/jabz.conf || true
+    fi
+    if ! getent group jabz-admin >/dev/null 2>&1; then
+      groupadd --system jabz-admin || true
+    fi
+
+    if [ -d /run/systemd/system ]; then
+      systemctl daemon-reload || true
+      if [ -z "$2" ]; then
+        # Fresh install: enable at boot.
+        systemctl enable jabzd.service >/dev/null 2>&1 || true
+      fi
+      if systemctl is-enabled --quiet jabzd.service 2>/dev/null; then
+        # Start (fresh install) or pick up the new binary (upgrade).
+        systemctl restart jabzd.service || true
+      fi
+    fi
+
+    cat <<'EOF'
+
+Jabz is installed. The daemon runs as the system service jabzd
+(socket /run/jabz/jabzd.sock, logs: journalctl -u jabzd).
+
+  jabz status          # mode, your UID and whether you are an admin
+  jabz ps -n 10        # top processes by CPU
+
+Every user can manage their own processes. To manage everyone's processes
+(and override protection with --force-protected), join jabz-admin and log in
+again:
+
+  sudo usermod -aG jabz-admin "$USER"
+
+Example rules (dry-run) are in /etc/jabz/rules.d; see "jabz rules list".
+EOF
+    ;;
+esac
+
+exit 0

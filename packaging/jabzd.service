@@ -1,0 +1,68 @@
+# systemd unit for the Jabz daemon. Installed to /usr/lib/systemd/system/jabzd.service.
+#
+#   sudo install -m 0755 target/release/jabzd target/release/jabz /usr/bin/
+#   sudo install -m 0644 packaging/jabzd.service /usr/lib/systemd/system/
+#   sudo systemd-sysusers packaging/jabz-admin.sysusers.conf   # creates group jabz-admin
+#   sudo systemctl daemon-reload && sudo systemctl enable --now jabzd
+#
+# jabzd runs as root in system mode: socket /run/jabz/jabzd.sock (mode 0666, every
+# user may connect; each request is authorized with SO_PEERCRED), database
+# /var/lib/jabz/jabz.db. SIGTERM (systemctl stop) shuts it down cleanly and
+# removes the socket.
+
+[Unit]
+Description=Jabz process manager daemon
+Documentation=https://github.com/AbdallahMostafaIbrahim/linux-process-manager
+After=local-fs.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/jabzd
+# `systemctl reload jabzd` re-reads /etc/jabz/rules.d.
+ExecReload=/bin/kill -HUP $MAINPID
+Restart=on-failure
+RestartSec=2s
+# tracing output goes to stderr, which journald captures (`journalctl -u jabzd`).
+Environment=RUST_LOG=info
+
+# /run/jabz holds the socket (/run/jabz/jabzd.sock). 0755 so unprivileged
+# clients can reach the 0666 socket inside it.
+RuntimeDirectory=jabz
+RuntimeDirectoryMode=0755
+# /var/lib/jabz holds the SQLite history and audit database.
+StateDirectory=jabz
+StateDirectoryMode=0750
+# /etc/jabz/rules.d holds the rule files; `jabz rules add/enable/rm` (admins)
+# write there, so it is the one writable path under /etc. The rest of /etc/jabz
+# stays read-only under ProtectSystem=strict.
+ConfigurationDirectory=jabz/rules.d
+ConfigurationDirectoryMode=0755
+
+# --- Hardening ---
+# The whole filesystem is read-only except the Runtime/State directories above.
+ProtectSystem=strict
+# jabzd only needs to read home directories (e.g. resolving exe paths), never write them.
+ProtectHome=read-only
+# jabzd never needs to gain privileges via setuid/file caps.
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+# Leave ProtectProc/ProcSubset at defaults: jabzd must see every process in /proc.
+# Unit freeze/thaw goes through systemd over D-Bus (AF_UNIX), not cgroupfs writes.
+RestrictAddressFamilies=AF_UNIX
+LockPersonality=yes
+RestrictRealtime=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+
+# Only the capabilities jabzd actually uses, even though it runs as root:
+#   CAP_KILL            send signals (TERM/KILL/STOP/CONT) to processes owned by other users
+#   CAP_SYS_NICE        renice / ionice / set CPU affinity on other users' processes
+#   CAP_SYS_PTRACE      read /proc/<pid>/{fd,environ,io} and pidfd_open other users' processes
+#   CAP_DAC_READ_SEARCH read /proc entries and files that would otherwise be permission-denied
+CapabilityBoundingSet=CAP_KILL CAP_SYS_NICE CAP_SYS_PTRACE CAP_DAC_READ_SEARCH
+AmbientCapabilities=
+
+[Install]
+WantedBy=multi-user.target
